@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Collect one year of GitHub and Claude Code numbers into stats.json."""
-import argparse, calendar, json, os, subprocess, sys
+import argparse, calendar, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+ADMIN_API_VERSION = "2026-10-21"
 
 def gh(*args):
     r = subprocess.run(["gh", "api", *args], capture_output=True, text=True, encoding="utf-8")
@@ -147,6 +149,44 @@ def models(root, year):
             approx[i] = True
     return [{"tokens": dict(c), "approximate": a} for c, a in zip(months, approx)]
 
+def admin_usage(api_key, year, today, account_id=None):
+    """Monthly token totals by model from the Anthropic Admin Usage API.
+
+    Authoritative where local transcripts are missing or incomplete, but
+    organization-wide unless account_id narrows it to one person.
+    """
+    start = f"{year}-01-01T00:00:00Z"
+    end = f"{min(today, date(year, 12, 31)) + timedelta(days=1)}T00:00:00Z"
+    months = [Counter() for _ in range(12)]
+    page = None
+    while True:
+        params = [("starting_at", start), ("ending_at", end),
+                  ("bucket_width", "1d"), ("limit", "31"), ("group_by[]", "model")]
+        if account_id:
+            params.append(("account_ids[]", account_id))
+        if page:
+            params.append(("page", page))
+        url = f"https://api.anthropic.com/v1/organizations/usage_report/messages?{urllib.parse.urlencode(params)}"
+        req = urllib.request.Request(url, headers={
+            "anthropic-version": ADMIN_API_VERSION, "x-api-key": api_key})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = json.load(r)
+        for bucket in body["data"]:
+            day = bucket["starting_at"][:10]
+            if not (f"{year}-01-01" <= day <= f"{year}-12-31"):
+                continue
+            m = int(day[5:7]) - 1
+            for item in bucket["results"]:
+                cache = item["cache_creation"]
+                tokens = (item["uncached_input_tokens"] + item["cache_read_input_tokens"]
+                          + cache["ephemeral_1h_input_tokens"] + cache["ephemeral_5m_input_tokens"]
+                          + item["output_tokens"])
+                months[m][item["model"]] += tokens
+        page = body.get("next_page")
+        if not body.get("has_more") or not page:
+            break
+    return [{"tokens": dict(c), "approximate": False} for c in months]
+
 def default_year(today):
     """In December, wrap the current year. Otherwise wrap the one that just ended."""
     return today.year if today.month == 12 else today.year - 1
@@ -158,6 +198,11 @@ def main():
     p.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
     p.add_argument("--out", default="stats.json")
     p.add_argument("--hide-names", action="store_true", help="hide public repo names too")
+    p.add_argument("--admin-api-key", default=os.environ.get("ANTHROPIC_ADMIN_KEY"),
+                   help="Admin API key (sk-ant-admin...); pulls authoritative token-by-model "
+                        "totals from the Anthropic Usage API instead of the local cache")
+    p.add_argument("--account-id", default=os.environ.get("ANTHROPIC_ACCOUNT_ID"),
+                   help="restrict --admin-api-key usage to one account; omit for the whole org")
     a = p.parse_args()
     if not 2008 <= a.year <= date.today().year:
         p.error(f"--year must be between 2008 (when GitHub launched) and {date.today().year}")
@@ -165,8 +210,16 @@ def main():
         g = github(a.year, date.today())
     except (RuntimeError, FileNotFoundError) as e:
         sys.exit(f"Could not read GitHub. Run `gh auth login` first.\n{e}")
+    model_stats = None
+    if a.admin_api_key:
+        try:
+            model_stats = admin_usage(a.admin_api_key, a.year, date.today(), a.account_id)
+        except (urllib.error.URLError, KeyError, ValueError) as e:
+            print(f"warning: admin usage API failed, falling back to local cache: {e}", file=sys.stderr)
+    if model_stats is None:
+        model_stats = models(a.claude_dir, a.year)
     stats = {"year": a.year, "as_of": date.today().isoformat(), **g,
-             "models": models(a.claude_dir, a.year)}
+             "models": model_stats}
     if a.hide_names:
         for r in stats["projects"] + stats["created"]:
             r["name"] = None
