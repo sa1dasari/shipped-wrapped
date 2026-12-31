@@ -3,6 +3,10 @@ const API = "https://api.github.com";
 const MAX_PAGES = 30; // 3,000 commits; visitors without sign-in get 60 requests an hour
 const MAX_COMMITS = MAX_PAGES * 100;
 
+// Optional token from the visitor. Held in memory only and sent only to api.github.com.
+let token = "";
+export function setToken(value) { token = value.trim(); }
+
 export function parseRepo(input) {
   const m = input.trim().match(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:[\/?#].*)?$/);
   return m ? { owner: m[1], repo: m[2] } : null;
@@ -14,19 +18,22 @@ export function parseProfile(input) {
 }
 
 async function get(path, { missing = "Repository not found. Check the URL. Private repos can't be read.", wait } = {}) {
-  const res = await fetch(API + path, { headers: { Accept: "application/vnd.github+json" } });
+  const headers = { Accept: "application/vnd.github+json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(API + path, { headers });
+  if (res.status === 401) throw new Error("GitHub rejected that token. Check it, or remove it and try again.");
   if (res.status === 409) return []; // empty repository
   if (res.status === 404) throw new Error(missing);
   if ((res.status === 403 || res.status === 429) && res.headers.get("x-ratelimit-remaining") === "0") {
     const at = new Date(1000 * Number(res.headers.get("x-ratelimit-reset")));
     const seconds = Math.ceil((at - Date.now()) / 1000) + 1;
-    // Search allows 10 requests a minute, so it is worth waiting out. The hourly limit is not.
+    // Search has a per-minute limit, so it is worth waiting out. The hourly limit is not.
     if (wait && seconds <= 90) {
       wait(Math.max(1, seconds));
       await new Promise((done) => setTimeout(done, 1000 * Math.max(1, seconds)));
       return get(path, { missing, wait });
     }
-    throw new Error(`GitHub's hourly limit for your network is used up. Try again after ${at.toLocaleTimeString()}.`);
+    throw new Error(`GitHub's hourly limit for your ${token ? "token" : "network"} is used up. Try again after ${at.toLocaleTimeString()}.`);
   }
   if (!res.ok) throw new Error(`GitHub returned an error (${res.status}). Try again in a minute.`);
   return res.json();
@@ -51,7 +58,7 @@ export async function load({ owner, repo }, year, progress = () => {}) {
   const languages = await get(`${base}/languages`);
   let prs = null;
   try {
-    prs = (await get(`/search/issues?q=repo:${owner}/${repo}+is:pr+is:merged+merged:${year}-01-01..${year}-12-31&per_page=1`)).total_count;
+    prs = (await get(`/search/issues?q=repo:${owner}/${repo}+is:public+is:pr+is:merged+merged:${year}-01-01..${year}-12-31&per_page=1`)).total_count;
   } catch { /* search has its own limit; the video works without it */ }
   return summarize(info, commits, languages, prs, year, truncated);
 }
@@ -61,14 +68,15 @@ export async function load({ owner, repo }, year, progress = () => {}) {
 async function searchCommits(user, year, progress) {
   const found = new Map();
   let until = `${year}-12-31T23:59:59Z`;
-  const wait = (s) => progress(`GitHub allows 10 searches a minute. Continuing in ${s} seconds (${found.size} commits so far)`);
+  const wait = (s) => progress(`GitHub allows ${token ? 30 : 10} searches a minute. Continuing in ${s} seconds (${found.size} commits so far)`);
   for (;;) {
     const before = found.size;
     let oldest = Infinity;
     for (let page = 1; page <= 10; page++) {
       progress(`Reading commits (${found.size} so far)`);
-      const { items } = await get(`/search/commits?q=user:${user}+committer-date:${year}-01-01T00:00:00Z..${until}&sort=committer-date&order=desc&per_page=100&page=${page}`, { wait });
+      const { items } = await get(`/search/commits?q=user:${user}+is:public+committer-date:${year}-01-01T00:00:00Z..${until}&sort=committer-date&order=desc&per_page=100&page=${page}`, { wait });
       for (const c of items) {
+        if (c.repository.private) continue;
         found.set(c.repository.full_name + c.sha, c);
         oldest = Math.min(oldest, Date.parse(c.commit.committer.date));
       }
@@ -92,7 +100,7 @@ export async function loadProfile({ user }, year, progress = () => {}) {
   }
   let prs = null;
   try {
-    prs = (await get(`/search/issues?q=user:${account.login}+is:pr+is:merged+merged:${year}-01-01..${year}-12-31&per_page=1`)).total_count;
+    prs = (await get(`/search/issues?q=user:${account.login}+is:public+is:pr+is:merged+merged:${year}-01-01..${year}-12-31&per_page=1`)).total_count;
   } catch { /* the video works without it */ }
   const { commits, truncated } = await searchCommits(account.login, year, progress);
   return summarizeProfile(account.login, repos, commits, prs, year, truncated);
