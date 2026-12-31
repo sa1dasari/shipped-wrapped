@@ -456,7 +456,7 @@ def main():
     p.add_argument("--video", default="wrapped.mp4")
     p.add_argument("--card", default="wrapped-card.png")
     a = p.parse_args()
-    with open(a.stats) as f:
+    with open(a.stats, encoding="utf-8") as f:
         s = json.load(f)
     x = summarize(s)
     if not x["total"]:

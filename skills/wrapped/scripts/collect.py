@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 def gh(*args):
-    r = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+    r = subprocess.run(["gh", "api", *args], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise RuntimeError(r.stderr.strip() or "gh api failed")
     return json.loads(r.stdout)
@@ -147,13 +147,20 @@ def models(root, year):
             approx[i] = True
     return [{"tokens": dict(c), "approximate": a} for c, a in zip(months, approx)]
 
+def default_year(today):
+    """In December, wrap the current year. Otherwise wrap the one that just ended."""
+    return today.year if today.month == 12 else today.year - 1
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--year", type=int, default=2026)
+    p.add_argument("--year", type=int, default=default_year(date.today()),
+                   help="any past year, or the current one (default: %(default)s)")
     p.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
     p.add_argument("--out", default="stats.json")
     p.add_argument("--hide-names", action="store_true", help="hide public repo names too")
     a = p.parse_args()
+    if not 2008 <= a.year <= date.today().year:
+        p.error(f"--year must be between 2008 (when GitHub launched) and {date.today().year}")
     try:
         g = github(a.year, date.today())
     except (RuntimeError, FileNotFoundError) as e:
@@ -163,7 +170,7 @@ def main():
     if a.hide_names:
         for r in stats["projects"] + stats["created"]:
             r["name"] = None
-    Path(a.out).write_text(json.dumps(stats, indent=2))
+    Path(a.out).write_text(json.dumps(stats, indent=2), encoding="utf-8")
     print(f"Wrote {a.out}")
 
 if __name__ == "__main__":

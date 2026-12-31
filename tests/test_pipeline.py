@@ -19,6 +19,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert m[2]["approximate"]
 
 assert collect.longest_streak({"a": 1, "b": 2, "c": 0, "d": 1}) == 2
+assert collect.default_year(collect.date(2026, 12, 31)) == 2026
+assert collect.default_year(collect.date(2027, 3, 1)) == 2026
 assert render.pretty("claude-opus-5-6") == "Opus 5.6"
 assert render.pretty("claude-sonnet-4-20250514") == "Sonnet 4"
 rec = render.records({"days": {"2026-03-07": 9, "2026-03-09": 1}, "totals": {"reviews": 0, "issues": 2}})
