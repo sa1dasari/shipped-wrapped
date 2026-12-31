@@ -19,11 +19,29 @@ def graphql(query, **v):
 
 MONTH_QUERY = """query($from:DateTime!,$to:DateTime!,$q:String!){
  viewer{contributionsCollection(from:$from,to:$to){
-   totalCommitContributions
+   totalCommitContributions totalPullRequestContributions
+   totalPullRequestReviewContributions totalIssueContributions
    contributionCalendar{weeks{contributionDays{date contributionCount}}}
    commitContributionsByRepository(maxRepositories:100){
-     repository{primaryLanguage{name}} contributions(first:100){nodes{commitCount}}}}}
+     repository{nameWithOwner name isPrivate primaryLanguage{name}} contributions(first:100){nodes{commitCount}}}}}
  search(query:$q,type:ISSUE){issueCount}}"""
+
+CREATED_QUERY = """query($after:String){viewer{repositories(first:100,after:$after,ownerAffiliations:OWNER,
+ isFork:false,orderBy:{field:CREATED_AT,direction:DESC}){
+   pageInfo{hasNextPage endCursor} nodes{name isPrivate createdAt stargazerCount}}}}"""
+
+def created_repos(year):
+    """Repos you own (not forks) that were created in the year. Private names are dropped."""
+    found, after = [], None
+    while True:
+        page = graphql(CREATED_QUERY, **({"after": after} if after else {}))["viewer"]["repositories"]
+        for r in page["nodes"]:
+            if r["createdAt"].startswith(str(year)):
+                found.append({"name": None if r["isPrivate"] else r["name"], "stars": r["stargazerCount"]})
+        older = any(r["createdAt"] < str(year) for r in page["nodes"])
+        if older or not page["pageInfo"]["hasNextPage"]:
+            return found
+        after = page["pageInfo"]["endCursor"]
 
 def longest_streak(days):
     best = run = 0
@@ -34,7 +52,8 @@ def longest_streak(days):
 
 def github(year, today):
     login = gh("user")["login"]
-    months, days = [], {}
+    months, days, projects = [], {}, {}
+    totals = Counter()
     for m in range(1, 13):
         start = date(year, m, 1)
         if start > today:
@@ -46,16 +65,26 @@ def github(year, today):
         c = d["viewer"]["contributionsCollection"]
         langs = Counter()
         for r in c["commitContributionsByRepository"]:
-            lang = (r["repository"]["primaryLanguage"] or {}).get("name")
+            repo = r["repository"]
+            commits = sum(n["commitCount"] for n in r["contributions"]["nodes"])
+            project = projects.setdefault(repo["nameWithOwner"], {
+                "name": None if repo["isPrivate"] else repo["name"], "commits": 0, "months": []})
+            project["commits"] += commits
+            project["months"].append(m)
+            lang = (repo["primaryLanguage"] or {}).get("name")
             if lang:
-                langs[lang] += sum(n["commitCount"] for n in r["contributions"]["nodes"])
+                langs[lang] += commits
+        totals.update(prs_opened=c["totalPullRequestContributions"],
+                      reviews=c["totalPullRequestReviewContributions"],
+                      issues=c["totalIssueContributions"])
         for w in c["contributionCalendar"]["weeks"]:
             for x in w["contributionDays"]:
                 if start.isoformat() <= x["date"] <= end.isoformat():
                     days[x["date"]] = x["contributionCount"]
         months.append({"commits": c["totalCommitContributions"],
                        "prs": d["search"]["issueCount"], "languages": dict(langs)})
-    return {"login": login, "months": months, "streak": longest_streak(days), "days": days,
+    return {"login": login, "totals": dict(totals), "created": created_repos(year),
+            "projects": sorted(projects.values(), key=lambda p: -p["commits"]), "months": months, "streak": longest_streak(days), "days": days,
             "claude_commits": claude_commits(login, year)}
 
 def claude_commits(login, year):
@@ -123,6 +152,7 @@ def main():
     p.add_argument("--year", type=int, default=2026)
     p.add_argument("--claude-dir", default=os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
     p.add_argument("--out", default="stats.json")
+    p.add_argument("--hide-names", action="store_true", help="hide public repo names too")
     a = p.parse_args()
     try:
         g = github(a.year, date.today())
@@ -130,6 +160,9 @@ def main():
         sys.exit(f"Could not read GitHub. Run `gh auth login` first.\n{e}")
     stats = {"year": a.year, "as_of": date.today().isoformat(), **g,
              "models": models(a.claude_dir, a.year)}
+    if a.hide_names:
+        for r in stats["projects"] + stats["created"]:
+            r["name"] = None
     Path(a.out).write_text(json.dumps(stats, indent=2))
     print(f"Wrote {a.out}")
 
