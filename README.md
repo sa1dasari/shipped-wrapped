@@ -4,11 +4,11 @@ Your year in code as a short vertical video (1080x1920, 60 fps) you can post any
 
 Works for this year or any past year.
 
-## Website: wrap any public repo
+## Website: wrap a profile or a repo
 
-No install needed. Open https://shippedwrapped.site, paste a public repo URL, then download an MP4 or a zip of images. It runs in your browser and is served from `docs/` with GitHub Pages.
+No install needed. Open https://shippedwrapped.site, paste a GitHub profile URL (all your public repos) or a single repo URL, then download an MP4 or a zip of images. It runs in your browser and is served from `docs/` with GitHub Pages.
 
-It covers one repository (default branch, up to 3,000 commits a year) and has no model usage. MP4 export needs a current Chrome, Edge or Safari. GitHub allows 60 requests an hour without sign-in.
+It reads public repos only (default branches, up to 3,000 commits a year) and has no model usage. Profile mode skips forks and bot commits. A busy profile can take a minute or two, because GitHub allows 10 searches a minute. MP4 export needs a current Chrome, Edge or Safari. GitHub allows 60 requests an hour without sign-in.
 
 To run it locally: `python3 -m http.server -d docs` and open http://localhost:8000.
 
