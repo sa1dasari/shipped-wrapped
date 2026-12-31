@@ -25,6 +25,17 @@ function play() {
   playing = requestAnimationFrame(tick);
 }
 
+function close() {
+  cancelAnimationFrame(playing);
+  $("result").hidden = true;
+  status("");
+  $("url").focus();
+}
+$("close").addEventListener("click", close);
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("result").hidden && !$("close").disabled) close();
+});
+
 function busy(on) {
   for (const el of document.querySelectorAll("button, input, select")) el.disabled = on;
 }

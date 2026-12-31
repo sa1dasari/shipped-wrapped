@@ -28,6 +28,9 @@
   #status { min-height: 1.5em; margin: 18px 0; }
   .error { color: #ffa0b4; }
   canvas { width: min(100%, 360px); aspect-ratio: 9 / 16; border-radius: 24px; box-shadow: 0 20px 60px #0008; }
+  .stage { position: relative; width: min(100%, 360px); margin: 0 auto; }
+  .stage canvas { width: 100%; }
+  #close { position: absolute; top: -14px; right: -14px; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 24px; line-height: 1; background: #fffaf0; color: #120c1e; box-shadow: 0 4px 16px #0008; }
   footer { margin-top: 40px; font-size: 14px; opacity: .7; line-height: 1.6; }
   a { color: inherit; }
 </style>
@@ -44,7 +47,10 @@
   </form>
   <p id="status" role="status"></p>
   <section id="result" hidden>
-    <canvas id="preview" width="1080" height="1920"></canvas>
+    <div class="stage">
+      <canvas id="preview" width="1080" height="1920"></canvas>
+      <button type="button" id="close" aria-label="Close preview" title="Close (Esc)">×</button>
+    </div>
     <div class="actions">
       <button id="mp4">Download MP4</button>
       <button id="images" class="quiet">Download images</button>
