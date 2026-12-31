@@ -6,7 +6,7 @@ Works for this year or any past year.
 
 ## Website: wrap any public repo
 
-No install needed. Open https://sa1dasari.github.io/shipped-wrapped/, paste a public repo URL, then download an MP4 or a zip of images. It runs in your browser and is served from `docs/` with GitHub Pages.
+No install needed. Open https://shippedwrapped.site, paste a public repo URL, then download an MP4 or a zip of images. It runs in your browser and is served from `docs/` with GitHub Pages.
 
 It covers one repository (default branch, up to 3,000 commits a year) and has no model usage. MP4 export needs a current Chrome, Edge or Safari. GitHub allows 60 requests an hour without sign-in.
 

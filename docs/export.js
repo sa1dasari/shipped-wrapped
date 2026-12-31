@@ -15,6 +15,7 @@ async function videoConfig() {
 }
 
 export async function toMp4(scenes, data, progress = () => {}) {
+  if (!window.isSecureContext) throw new Error("MP4 export needs a secure page. Open https://shippedwrapped.site and try again.");
   const config = await videoConfig();
   if (!config) throw new Error("This browser can't create MP4 files. Use a current Chrome, Edge or Safari, or download the images.");
   const { Muxer, ArrayBufferTarget } = window.Mp4Muxer;
