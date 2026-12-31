@@ -44,6 +44,9 @@ $("token-open").addEventListener("click", () => $("token-box").showModal());
 $("token-box").addEventListener("close", applyToken); // also covers Esc
 $("token-remove").addEventListener("click", () => { $("token").value = ""; $("token-box").close(); });
 
+// Event names only: never what someone typed. A blocked counter must not break the site.
+const count = (name) => window.goatcounter?.count?.({ path: name, title: name, event: true });
+
 function busy(on) {
   for (const el of document.querySelectorAll("button, input, select")) el.disabled = on;
 }
@@ -68,11 +71,15 @@ $("form").addEventListener("submit", (event) => {
   event.preventDefault();
   const repo = parseRepo($("url").value);
   const profile = !repo && parseProfile($("url").value);
+  count(repo ? "wrap-repo" : profile ? "wrap-profile" : "wrap-invalid");
   if (!repo && !profile) return status("Enter a profile like https://github.com/you, or a repo like https://github.com/you/project", true);
   const year = Number($("year").value);
   build(() => repo ? load(repo, year, status) : loadProfile(profile, year, status));
 });
-$("demo").addEventListener("click", () => build(async () => sample(Number($("year").value))));
+$("demo").addEventListener("click", () => {
+  count("sample");
+  build(async () => sample(Number($("year").value)));
+});
 
 function save(blob, name) {
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
@@ -93,5 +100,5 @@ async function download(make, suffix, label) {
   busy(false);
   play();
 }
-$("mp4").addEventListener("click", () => download(toMp4, "wrapped.mp4", "Making your video."));
-$("images").addEventListener("click", () => download(toImages, "wrapped-images.zip", "Making your images."));
+$("mp4").addEventListener("click", () => (count("download-video"), download(toMp4, "wrapped.mp4", "Making your video.")));
+$("images").addEventListener("click", () => (count("download-images"), download(toImages, "wrapped-images.zip", "Making your images.")));
