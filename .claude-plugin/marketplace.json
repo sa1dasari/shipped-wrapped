@@ -1,1 +1,1 @@
-{"name": "shipped-wrapped", "owner": {"name": "Sawan"}, "plugins": [{"name": "shipped-wrapped", "source": "./", "description": "Your year in code as a short shareable video"}]}
+{"name": "shipped-wrapped", "description": "Your year in code as a short shareable video", "owner": {"name": "Sawan"}, "plugins": [{"name": "shipped-wrapped", "source": "./", "description": "Your year in code as a short shareable video"}]}
