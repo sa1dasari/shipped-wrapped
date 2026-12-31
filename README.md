@@ -4,14 +4,24 @@ Your year in code as a short vertical video (1080x1920, 60 fps) you can post any
 
 Works for this year or any past year.
 
-## What you need
+## Website: wrap any public repo
+
+No install needed. Open https://sa1dasari.github.io/shipped-wrapped/, paste a public repo URL, then download an MP4 or a zip of images. It runs in your browser and is served from `docs/` with GitHub Pages.
+
+It covers one repository (default branch, up to 3,000 commits a year) and has no model usage. MP4 export needs a current Chrome, Edge or Safari. GitHub allows 60 requests an hour without sign-in.
+
+To run it locally: `python3 -m http.server -d docs` and open http://localhost:8000.
+
+## Plugin: wrap your whole account
+
+### What you need
 
 - [Claude Code](https://claude.com/claude-code)
 - Python 3 and Pillow: `pip install pillow`
 - [ffmpeg](https://ffmpeg.org/download.html)
 - [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
 
-## Use it as a plugin
+### Use it as a plugin
 
 In Claude Code:
 
@@ -20,13 +30,13 @@ In Claude Code:
 
 Restart Claude Code if the skill does not show up, then ask "make my wrapped" or "make my wrapped for 2025". Claude shows you what will be on screen before it renders.
 
-## Use it as a plain skill
+### Use it as a plain skill
 
     git clone https://github.com/sa1dasari/shipped-wrapped
     mkdir -p ~/.claude/skills
     cp -r shipped-wrapped/skills/wrapped ~/.claude/skills/wrapped
 
-## Use it without Claude
+### Use it without Claude
 
 From the cloned folder (use `python` instead of `python3` on Windows if needed):
 
