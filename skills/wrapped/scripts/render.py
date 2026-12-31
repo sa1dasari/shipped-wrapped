@@ -7,7 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-W, H, FPS = 1080, 1920, 30
+W, H, FPS = 1080, 1920, 60
+S = 2  # draw at twice the size, then scale down for smooth edges
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 INK, BLACK = (255, 250, 240), (18, 12, 30)
@@ -96,7 +97,34 @@ def mix(a, b, t):
 def font(kind, size):
     return ImageFont.truetype(str(ASSETS / f"{kind}.ttf"), size)
 
-@lru_cache(maxsize=2048)
+def up(v):
+    return [up(i) for i in v] if isinstance(v, (list, tuple)) else v * S
+
+class canvas:
+    """ImageDraw that takes 1080x1920 coordinates."""
+    def __init__(self, img):
+        self.d = ImageDraw.Draw(img)
+
+    def rounded_rectangle(self, box, radius, fill=None):
+        self.d.rounded_rectangle(up(box), radius * S, fill=fill)
+
+    def ellipse(self, box, fill=None):
+        self.d.ellipse(up(box), fill=fill)
+
+    def arc(self, box, start, end, fill=None, width=1):
+        self.d.arc(up(box), start, end, fill=fill, width=width * S)
+
+    def line(self, xy, fill=None, width=1):
+        self.d.line(up(xy), fill=fill, width=width * S)
+
+    def polygon(self, xy, fill=None):
+        self.d.polygon([tuple(up(p)) for p in xy], fill=fill)
+
+    def text(self, xy, s, font, fill=None, anchor=None):
+        big = ImageFont.truetype(font.path, font.size * S)
+        self.d.text(tuple(up(xy)), s, font=big, fill=fill, anchor=anchor)
+
+@lru_cache(maxsize=512)
 def sprite(s, size, color, kind, outline):
     f = font(kind, size)
     l, t, r, b = f.getbbox(s, stroke_width=outline)
@@ -105,15 +133,13 @@ def sprite(s, size, color, kind, outline):
                             stroke_width=outline, stroke_fill=color + (255,))
     return im
 
-def paste(img, im, x, y, alpha=1.0, scale=1.0):
-    if alpha <= 0.01 or scale <= 0.02:
+def paste(img, im, x, y, alpha=1.0):
+    if alpha <= 0.01:
         return
-    if scale != 1.0:
-        im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))), Image.BICUBIC)
     mask = im.getchannel("A")
     if alpha < 1:
         mask = mask.point(lambda p: int(p * alpha))
-    img.paste(im, (int(x - im.width / 2), int(y - im.height / 2)), mask)
+    img.paste(im, (round(x * S - im.width / 2), round(y * S - im.height / 2)), mask)
 
 def say(img, s, y, size, color=INK, kind="display", x=W / 2, at=1.0, rise=60, scale=1.0, width=960, outline=0, alpha=1.0):
     """Text that fades and slides up as `at` goes from 0 to 1. Long text shrinks to fit."""
@@ -121,7 +147,11 @@ def say(img, s, y, size, color=INK, kind="display", x=W / 2, at=1.0, rise=60, sc
     if long > width:
         size = int(size * width / long)
     a = ease(at)
-    paste(img, sprite(s, size, color, kind, outline), x, y + rise * (1 - a), a * alpha, scale)
+    if scale <= 0.02 or a <= 0:
+        return
+    # rendered at its real size on every frame, so growing text never blurs
+    im = sprite(s, max(1, round(size * scale * S)), color, kind, outline * S)
+    paste(img, im, x, y + rise * (1 - a), a * alpha)
 
 def background(t, base, c1, c2):
     small = Image.new("RGB", (135, 240), base)
@@ -129,14 +159,14 @@ def background(t, base, c1, c2):
     for color, cx, cy, r, sp in ((c1, 20, 40, 62, 0.7), (c2, 118, 205, 74, -0.5)):
         x, y = cx + 22 * math.sin(t * sp * 2), cy + 22 * math.cos(t * sp * 1.6)
         d.ellipse([x - r, y - r, x + r, y + r], fill=color)
-    return small.filter(ImageFilter.GaussianBlur(24)).resize((W, H), Image.BILINEAR)
+    return small.filter(ImageFilter.GaussianBlur(24)).resize((W * S, H * S), Image.BICUBIC)
 
 def confetti(img, t, origin, n=90, seed=7):
     """A burst that starts at t=0 seconds and falls under gravity."""
     if t <= 0:
         return
     rnd = random.Random(seed)
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     for _ in range(n):
         ang, speed = rnd.uniform(0, 2 * math.pi), rnd.uniform(250, 1100)
         x = origin[0] + math.cos(ang) * speed * t
@@ -165,7 +195,7 @@ def grid(t, s, x):
     active = sum(1 for v in days.values() if v)
     say(img, "Your year,", 230, 100, at=t / 0.5)
     say(img, "one square a day", 345, 80, at=(t - 0.15) / 0.5)
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     cell, gap, n = 34, 8, 0
     for m in range(1, 13):
         ox, oy = 100 + ((m - 1) % 3) * 312, 470 + ((m - 1) // 3) * 290
@@ -188,7 +218,7 @@ def grid(t, s, x):
 
 def total(t, s, x):
     img = background(t, (255, 100, 50), (255, 60, 140), (255, 190, 40))
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     for i in range(3):
         r = 300 + i * 75
         start = t * (50 - i * 30) + i * 100
@@ -215,7 +245,7 @@ def projects(t, s, x):
         stars = sum(r["stars"] for r in new)
         line = f"{len(new)} new this year" + (f"  |  {stars} stars on them" if stars else "")
         say(img, line, 590, 48, YELLOW, "bold", at=(t - 0.5) / 0.5)
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     for i, p in enumerate(worked[:4]):
         a = (t - 0.8 - i * 0.25) / 0.5
         if a <= 0:
@@ -254,7 +284,7 @@ def trend(t, s, x):
     img = background(t, (20, 16, 60), (60, 40, 170), (0, 110, 160))
     say(img, "Month", 270, 130, at=t / 0.5)
     say(img, "by month", 400, 100, BLUE, at=(t - 0.15) / 0.5)
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     top = max(x["series"]) or 1
     for i, v in enumerate(x["series"]):
         y = 560 + i * 98
@@ -274,7 +304,7 @@ def eras(t, s, x):
     say(img, "model eras", 370, 130, PINK, at=(t - 0.15) / 0.5)
     shown = x["eras"][-5:]
     step = min(270, 1200 // len(shown))
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     d.line([150, 560, 150, 560 + step * (len(shown) - 1) * ease((t - 0.4) / 2.2)], fill=INK, width=8)
     for i, e in enumerate(shown):
         a = (t - 0.5 - i * 0.5) / 0.5
@@ -329,7 +359,7 @@ def languages(t, s, x):
 
 def reveal(t, s, x):
     img = background(t, BLACK, (90, 30, 160), (170, 40, 90))
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     if t > 1.4:
         g = ease((t - 1.4) / 0.6)
         for i in range(24):
@@ -365,7 +395,7 @@ def card(t, s, x):
         tiles.append((str(len(s.get("created", []))), "new repos", VIOLET))
     if used:
         tiles.append((used.most_common(1)[0][0], "top model in Claude Code", PINK))
-    d = ImageDraw.Draw(img)
+    d = canvas(img)
     for i, (value, label, color) in enumerate(tiles):
         wide = i == len(tiles) - 1 and i % 2 == 0
         w, cx = (920, W / 2) if wide else (445, 302 + (i % 2) * 475)
@@ -406,11 +436,11 @@ def frames(s, x):
             img = scene(t, s, x)
             if i and t < WIPE:  # next scene opens as a growing circle
                 prev, plen = scenes[i - 1]
-                mask = Image.new("L", (W // 4, H // 4), 0)
-                r = 290 * ease(t / WIPE)
-                ImageDraw.Draw(mask).ellipse([135 - r, 240 - r, 135 + r, 240 + r], fill=255)
-                img = Image.composite(img, prev(plen, s, x), mask.resize((W, H), Image.BILINEAR))
-            d = ImageDraw.Draw(img)  # story progress bars
+                mask = Image.new("L", img.size, 0)
+                r = 1160 * ease(t / WIPE)
+                canvas(mask).ellipse([W / 2 - r, H / 2 - r, W / 2 + r, H / 2 + r], fill=255)
+                img = Image.composite(img, prev(plen, s, x), mask)
+            d = canvas(img)  # story progress bars
             seg = (W - 80 - 10 * (len(scenes) - 1)) / len(scenes)
             for k in range(len(scenes)):
                 left = 40 + k * (seg + 10)
@@ -418,7 +448,7 @@ def frames(s, x):
                 done = 1 if k < i else (t / secs if k == i else 0)
                 if done > 0.15:
                     d.rounded_rectangle([left, 60, left + seg * done, 72], 6, fill=INK)
-            yield img
+            yield img.reduce(S)
 
 def main():
     p = argparse.ArgumentParser()
@@ -432,14 +462,16 @@ def main():
     if not x["total"]:
         sys.exit("No GitHub activity found for this year, so there is nothing to show.")
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-        "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-tune", "animation",
+        "-vf", "scale=out_color_matrix=bt709,format=yuv420p", "-colorspace", "bt709",
+        "-color_primaries", "bt709", "-color_trc", "bt709",
         "-movflags", "+faststart", a.video], stdin=subprocess.PIPE)
     for img in frames(s, x):
         ff.stdin.write(img.tobytes())
     ff.stdin.close()
     if ff.wait():
         sys.exit("ffmpeg failed")
-    card(10, s, x).save(a.card)
+    card(10, s, x).reduce(S).save(a.card)
     print(f"Wrote {a.video} and {a.card}")
 
 if __name__ == "__main__":
