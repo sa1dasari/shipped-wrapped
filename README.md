@@ -1,6 +1,6 @@
 # Shipped Wrapped
 
-Your year in code as an animated vertical video of under 40 seconds: a calendar of your active days, merged PRs or commits by month, your projects, your records for the year, your model eras, your languages, and a share card.
+Your year in code as a 1080x1920, 60 fps animated video of under 40 seconds: a calendar of your active days, merged PRs or commits by month, your projects, your records for the year, your model eras, your languages, and a share card.
 
 ## Install (Claude Code)
 
@@ -18,3 +18,5 @@ Then ask: "make my wrapped". You need Python 3, Pillow, ffmpeg and `gh auth logi
 - Model history comes from local transcripts. Older days come from Claude Code's stats cache and are marked approximate.
 
 Fonts: Bricolage Grotesque and Space Grotesk, under the SIL Open Font License (see skills/wrapped/assets).
+
+Rendering takes a few minutes because every frame is drawn at double size.
