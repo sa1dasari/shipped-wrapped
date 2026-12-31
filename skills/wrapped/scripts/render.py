@@ -2,6 +2,7 @@
 """Turn stats.json into an animated vertical video and a share card."""
 import argparse, calendar, json, math, random, re, subprocess, sys
 from collections import Counter
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -18,6 +19,28 @@ def pretty(model):
         return model
     name, major, minor = m.groups()
     return f"{name.title()} {major}" + (f".{minor}" if minor else "")
+
+WEEKDAYS = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
+
+def records(s):
+    """Highlights worth a line each. Anything that is zero is left out."""
+    days = {date.fromisoformat(k): v for k, v in s.get("days", {}).items() if v}
+    out = []
+    if days:
+        best = max(days, key=days.get)
+        by_weekday = Counter()
+        for d, v in days.items():
+            by_weekday[d.weekday()] += v
+        weekend = round(100 * (by_weekday[5] + by_weekday[6]) / sum(days.values()))
+        out.append((f"{MONTHS[best.month - 1]} {best.day}", f"biggest day, {days[best]} contributions"))
+        out.append((WEEKDAYS[by_weekday.most_common(1)[0][0]] + "s", "your favorite day to ship"))
+        if weekend:
+            out.append((f"{weekend}%", "of your work landed on weekends"))
+    t = s.get("totals", {})
+    for key, label in (("prs_opened", "pull requests opened"), ("reviews", "code reviews given"), ("issues", "issues opened")):
+        if t.get(key):
+            out.append((str(t[key]), label))
+    return out
 
 def summarize(s):
     prs = [m["prs"] for m in s["months"]]
@@ -41,7 +64,10 @@ def summarize(s):
     claude = s.get("claude_commits")
     total = sum(series)
     peak = series.index(max(series))
-    if s["streak"] >= 30:
+    new = len(s.get("created", []))
+    if new >= 10:
+        builder = ("The Serial Starter", f"{new} new repos")
+    elif s["streak"] >= 30:
         builder = ("The Streak Keeper", f"{s['streak']} days in a row")
     elif total and series[peak] / total >= 0.3:
         builder = ("The Sprinter", f"{series[peak]} {unit} in {MONTHS[peak]} alone")
@@ -49,7 +75,7 @@ def summarize(s):
         builder = ("The Polyglot", f"{len(total_langs)} languages")
     else:
         builder = ("The Steady Shipper", f"{sum(1 for x in series if x)} active months")
-    return dict(unit=unit, series=series, total=total, peak=peak, eras=eras, shift=shift,
+    return dict(records=records(s), unit=unit, series=series, total=total, peak=peak, eras=eras, shift=shift,
                 claude=claude, builder=builder)
 
 # ---------- drawing helpers ----------
@@ -180,6 +206,50 @@ def total(t, s, x):
     confetti(img, t - 1.8, (W / 2, 860))
     return img
 
+def projects(t, s, x):
+    img = background(t, (10, 44, 30), (20, 130, 80), (120, 100, 20))
+    worked, new = s["projects"], s.get("created", [])
+    say(img, f"{int(len(worked) * ease(t / 1.2))}", 300, 260, LIME, at=t / 0.4)
+    say(img, "project you worked on" if len(worked) == 1 else "projects you worked on", 490, 66, at=(t - 0.2) / 0.5)
+    if new:
+        stars = sum(r["stars"] for r in new)
+        line = f"{len(new)} new this year" + (f"  |  {stars} stars on them" if stars else "")
+        say(img, line, 590, 48, YELLOW, "bold", at=(t - 0.5) / 0.5)
+    d = ImageDraw.Draw(img)
+    for i, p in enumerate(worked[:4]):
+        a = (t - 0.8 - i * 0.25) / 0.5
+        if a <= 0:
+            continue
+        left, y = 80 + 500 * (1 - ease(a)), 700 + i * 260
+        d.rounded_rectangle([left, y, left + 920, y + 225], 40, fill=(14, 32, 28))
+        name = p["name"] or "A private project"
+        size = max(46, min(64, int(64 * 560 / max(1, font("display", 64).getlength(name)))))
+        if font("display", size).getlength(name) > 560:
+            while font("display", size).getlength(name + "...") > 560:
+                name = name[:-1]
+            name += "..."
+        d.text((left + 45, y + 62), name, font=font("display", size), fill=INK, anchor="lm")
+        d.text((left + 875, y + 62), f"{p['commits']} commits", font=font("bold", 36), fill=LIME, anchor="rm")
+        for m in range(12):  # which months you touched it
+            cx, on = left + 75 + m * 70, m + 1 in p["months"]
+            r = 22 * pop((t - 1.2 - i * 0.25 - m * 0.04) / 0.3)
+            if r > 1:
+                d.ellipse([cx - r, y + 140 - r, cx + r, y + 140 + r], fill=LIME if on else (45, 80, 68))
+            d.text((cx, y + 192), MONTHS[m][0], font=font("medium", 26), fill=INK, anchor="mm")
+    return img
+
+def highlights(t, s, x):
+    img = background(t, (70, 24, 10), (200, 80, 30), (120, 20, 90))
+    say(img, "For the", 260, 100, at=t / 0.5)
+    say(img, "record", 390, 150, YELLOW, at=(t - 0.15) / 0.5)
+    shown = x["records"][:5]
+    for i, (value, label) in enumerate(shown):
+        y = 640 + i * 235
+        a = (t - 0.5 - i * 0.3) / 0.5
+        say(img, value, y, 120, [LIME, INK, PINK, BLUE, YELLOW][i], at=a)
+        say(img, label, y + 95, 42, kind="medium", at=a)
+    return img
+
 def trend(t, s, x):
     img = background(t, (20, 16, 60), (60, 40, 170), (0, 110, 160))
     say(img, "Month", 270, 130, at=t / 0.5)
@@ -290,34 +360,41 @@ def card(t, s, x):
     active = sum(1 for v in s.get("days", {}).values() if v)
     tiles = [(str(x["total"]), x["unit"], LIME), (str(active), "active days", BLUE),
              (str(s["streak"]), "day streak", ORANGE), (MONTHS[x["peak"]], "busiest month", YELLOW)]
+    if s.get("projects"):
+        tiles.append((str(len(s["projects"])), "projects", INK))
+        tiles.append((str(len(s.get("created", []))), "new repos", VIOLET))
     if used:
         tiles.append((used.most_common(1)[0][0], "top model in Claude Code", PINK))
     d = ImageDraw.Draw(img)
     for i, (value, label, color) in enumerate(tiles):
-        wide = i == 4
+        wide = i == len(tiles) - 1 and i % 2 == 0
         w, cx = (920, W / 2) if wide else (445, 302 + (i % 2) * 475)
-        cy = 700 + (i // 2) * 345
-        p = pop((t - 0.3 - i * 0.12) / 0.6)
+        cy = 660 + (i // 2) * 270
+        p = pop((t - 0.3 - i * 0.1) / 0.6)
         if p <= 0.05:
             continue
-        hw, hh = w / 2 * p, 155 * p
+        hw, hh = w / 2 * p, 122 * p
         d.rounded_rectangle([cx - hw, cy - hh, cx + hw, cy + hh], min(48, hh / 2), fill=color)
-        say(img, value, cy - 30, 140, BLACK, x=cx, width=w - 70, scale=p, rise=0)
-        say(img, label, cy + 90, 40, BLACK, "bold", x=cx, width=w - 50, scale=p, rise=0)
+        say(img, value, cy - 24, 112, BLACK, x=cx, width=w - 70, scale=p, rise=0)
+        say(img, label, cy + 72, 36, BLACK, "bold", x=cx, width=w - 50, scale=p, rise=0)
     say(img, "Make yours: shipped-wrapped", 1810, 46, kind="medium", at=(t - 1.2) / 0.5)
     return img
 
 # ---------- timeline ----------
 def plan(s, x):
-    scenes = [(hook, 3.0)]
+    scenes = [(hook, 2.8)]
     if any(s.get("days", {}).values()):
-        scenes.append((grid, 4.2))
-    scenes += [(total, 3.8), (trend, 4.0)]
+        scenes.append((grid, 3.8))
+    scenes += [(total, 3.4), (trend, 3.5)]
+    if s.get("projects"):
+        scenes.append((projects, 4.2))
+    if x["records"]:
+        scenes.append((highlights, 3.8))
     if x["eras"]:
-        scenes.append((eras, 4.0))
+        scenes.append((eras, 3.6))
     if x["shift"]:
-        scenes.append((languages, 4.4))
-    return scenes + [(reveal, 3.8), (card, 4.5)]
+        scenes.append((languages, 4.0))
+    return scenes + [(reveal, 3.4), (card, 4.5)]
 
 WIPE = 0.4
 
