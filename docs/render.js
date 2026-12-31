@@ -124,10 +124,12 @@ function total(c, t, d) {
   say(c, d.truncated ? "At least" : "In total,", 300, 80, { color: BLACK, font: "WBold", at: t / 0.5 });
   say(c, num(Math.round(d.total * ease((t - 0.2) / 1.6))), 860, 300, { color: BLACK, width: 520 });
   say(c, d.total === 1 ? "commit" : "commits", 1400, 120, { color: BLACK, at: (t - 0.6) / 0.5 });
-  if (d.prs) say(c, `${num(d.prs)} pull ${d.prs === 1 ? "request" : "requests"} merged`, 1540, 60, { color: BLACK, font: "WBold", at: (t - 1.2) / 0.5 });
+  if (d.profile) say(c, `across ${num(d.repos.length)} ${d.repos.length === 1 ? "repo" : "repos"}`, 1530, 54, { color: BLACK, font: "WBold", at: (t - 0.9) / 0.5 });
+  if (d.prs) say(c, `${num(d.prs)} pull ${d.prs === 1 ? "request" : "requests"} merged`, d.profile ? 1610 : 1540, 60, { color: BLACK, font: "WBold", at: (t - 1.2) / 0.5 });
   if (d.claude) {
-    if (t > 1.9) box(c, 90, 1640, 900, 130, 65, BLACK);
-    say(c, `${num(d.claude)} co-authored with Claude`, 1707, 48, { color: LIME, font: "WBold", width: 820, at: (t - 1.9) / 0.5 });
+    const low = d.profile ? 50 : 0;
+    if (t > 1.9) box(c, 90, 1640 + low, 900, 130, 65, BLACK);
+    say(c, `${num(d.claude)} co-authored with Claude`, 1707 + low, 48, { color: LIME, font: "WBold", width: 820, at: (t - 1.9) / 0.5 });
   }
   confetti(c, t - 1.8, W / 2, 860);
 }
@@ -150,10 +152,12 @@ function monthly(c, t, d) {
 
 function people(c, t, d) {
   background(c, t, ["#0a2c1e", "#148250", "#786414"]);
-  say(c, num(Math.round(d.people.length * ease(t / 1.2))), 330, 260, { color: LIME, at: t / 0.4 });
-  say(c, d.people.length === 1 ? "person built it" : "people built it", 520, 72, { at: (t - 0.2) / 0.5 });
-  const most = d.people[0]?.[1] || 1;
-  d.people.slice(0, 5).forEach(([who, n], i) => {
+  const list = d.profile ? d.repos : d.people;
+  say(c, num(Math.round(list.length * ease(t / 1.2))), 330, 260, { color: LIME, at: t / 0.4 });
+  const title = d.profile ? (list.length === 1 ? "repo you shipped to" : "repos you shipped to") : list.length === 1 ? "person built it" : "people built it";
+  say(c, title, 520, 72, { at: (t - 0.2) / 0.5 });
+  const most = list[0]?.[1] || 1;
+  list.slice(0, 5).forEach(([who, n], i) => {
     const a = (t - 0.7 - i * 0.22) / 0.5, x = 80 + 500 * (1 - ease(a)), y = 680 + i * 205;
     if (a <= 0) return;
     box(c, x, y, 920, 175, 40, "#0e201c");
@@ -243,7 +247,8 @@ function card(c, t, d) {
   const tiles = [
     [num(d.total) + (d.truncated ? "+" : ""), "commits", LIME], [num(d.active), d.active === 1 ? "active day" : "active days", BLUE],
     [String(d.streak), "day streak", ORANGE], [MONTHS[d.peak], "busiest month", YELLOW],
-    [num(d.people.length), d.people.length === 1 ? "contributor" : "contributors", INK],
+    d.profile ? [num(d.repos.length), d.repos.length === 1 ? "repo" : "repos", INK]
+      : [num(d.people.length), d.people.length === 1 ? "contributor" : "contributors", INK],
     d.prs ? [num(d.prs), d.prs === 1 ? "PR merged" : "PRs merged", VIOLET] : [num(d.stars), d.stars === 1 ? "star" : "stars", VIOLET],
   ];
   if (d.languages.length) tiles.push([d.languages[0][0], "top language", PINK]);
@@ -261,7 +266,7 @@ function card(c, t, d) {
 
 export function plan(d) {
   const scenes = [["opening", hook, 3.2], ["calendar", calendar, 3.8], ["commits", total, 3.4], ["months", monthly, 3.5]];
-  if (d.people.length) scenes.push(["people", people, 4]);
+  if (d.profile || d.people.length) scenes.push([d.profile ? "repos" : "people", people, 4]);
   if (d.languages.length) scenes.push(["languages", languages, 3.6]);
   scenes.push(["records", records, 3.6], ["verdict", reveal, 3.4], ["card", card, 4.5]);
   return scenes.map(([name, draw, seconds]) => ({ name, draw, seconds }));
