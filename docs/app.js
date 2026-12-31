@@ -1,0 +1,76 @@
+import { parseRepo, load, sample } from "./data.js";
+import { loadFonts, plan, duration, drawAt } from "./render.js";
+import { toMp4, toImages } from "./export.js";
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("preview"), ctx = canvas.getContext("2d");
+let data = null, scenes = [], playing = 0;
+
+const now = new Date();
+const latest = now.getMonth() === 11 ? now.getFullYear() : now.getFullYear() - 1;
+for (let y = now.getFullYear(); y >= 2008; y--) $("year").add(new Option(y, y, y === latest, y === latest));
+
+function status(message, isError = false) {
+  $("status").textContent = message;
+  $("status").classList.toggle("error", isError);
+}
+
+function play() {
+  cancelAnimationFrame(playing);
+  const start = performance.now(), length = duration(scenes);
+  const tick = (time) => {
+    drawAt(ctx, scenes, data, Math.max(0, (time - start) / 1000) % (length + 1));
+    playing = requestAnimationFrame(tick);
+  };
+  playing = requestAnimationFrame(tick);
+}
+
+function busy(on) {
+  for (const el of document.querySelectorAll("button, input, select")) el.disabled = on;
+}
+
+async function build(get) {
+  busy(true);
+  $("result").hidden = true;
+  try {
+    await loadFonts();
+    data = await get();
+    scenes = plan(data);
+    $("result").hidden = false;
+    status(data.truncated ? "This repo is very active, so only its latest 3,000 commits of the year are counted. Early months may be missing." : "Ready. Watch the preview, then download.");
+    play();
+  } catch (e) {
+    status(e.message, true);
+  }
+  busy(false);
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const repo = parseRepo($("url").value);
+  if (!repo) return status("Enter a repository like https://github.com/owner/name", true);
+  build(() => load(repo, Number($("year").value), status));
+});
+$("demo").addEventListener("click", () => build(async () => sample(Number($("year").value))));
+
+function save(blob, name) {
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+async function download(make, suffix, label) {
+  busy(true);
+  cancelAnimationFrame(playing);
+  try {
+    status(label);
+    save(await make(scenes, data, (p) => status(`${label} ${Math.round(p * 100)}%`)), `${data.name}-${data.year}-${suffix}`);
+    status("Done. Check your downloads.");
+  } catch (e) {
+    status(e.message, true);
+  }
+  busy(false);
+  play();
+}
+$("mp4").addEventListener("click", () => download(toMp4, "wrapped.mp4", "Making your video."));
+$("images").addEventListener("click", () => download(toImages, "wrapped-images.zip", "Making your images."));
