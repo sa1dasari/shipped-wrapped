@@ -407,7 +407,7 @@ def card(t, s, x):
         d.rounded_rectangle([cx - hw, cy - hh, cx + hw, cy + hh], min(48, hh / 2), fill=color)
         say(img, value, cy - 24, 112, BLACK, x=cx, width=w - 70, scale=p, rise=0)
         say(img, label, cy + 72, 36, BLACK, "bold", x=cx, width=w - 50, scale=p, rise=0)
-    say(img, "Make yours: shipped-wrapped", 1810, 46, kind="medium", at=(t - 1.2) / 0.5)
+    say(img, "Make yours: shippedwrapped.site", 1810, 46, kind="medium", at=(t - 1.2) / 0.5)
     return img
 
 # ---------- timeline ----------

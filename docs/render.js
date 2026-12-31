@@ -255,7 +255,8 @@ function card(c, t, d) {
     say(c, value, y - 24, 112, { color: BLACK, x, width: w - 70, scale: p });
     say(c, label, y + 72, 36, { color: BLACK, font: "WBold", x, width: w - 50, scale: p });
   });
-  say(c, d.full, 1810, 42, { font: "WMedium", at: (t - 1.2) / 0.5 });
+  say(c, d.full, 1730, 40, { font: "WMedium", at: (t - 1.2) / 0.5 });
+  say(c, "Make yours: shippedwrapped.site", 1830, 48, { color: LIME, font: "WBold", at: (t - 1.4) / 0.5 });
 }
 
 export function plan(d) {
