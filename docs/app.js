@@ -1,4 +1,4 @@
-import { parseRepo, load, sample } from "./data.js";
+import { parseRepo, parseProfile, load, loadProfile, sample } from "./data.js";
 import { loadFonts, plan, duration, drawAt } from "./render.js";
 import { toMp4, toImages } from "./export.js";
 
@@ -37,7 +37,7 @@ async function build(get) {
     data = await get();
     scenes = plan(data);
     $("result").hidden = false;
-    status(data.truncated ? "This repo is very active, so only its latest 3,000 commits of the year are counted. Early months may be missing." : "Ready. Watch the preview, then download.");
+    status(data.truncated ? "Very active year: only the latest 3,000 commits are counted. Early months may be missing." : "Ready. Watch the preview, then download.");
     play();
   } catch (e) {
     status(e.message, true);
@@ -48,8 +48,10 @@ async function build(get) {
 $("form").addEventListener("submit", (event) => {
   event.preventDefault();
   const repo = parseRepo($("url").value);
-  if (!repo) return status("Enter a repository like https://github.com/owner/name", true);
-  build(() => load(repo, Number($("year").value), status));
+  const profile = !repo && parseProfile($("url").value);
+  if (!repo && !profile) return status("Enter a profile like https://github.com/you, or a repo like https://github.com/you/project", true);
+  const year = Number($("year").value);
+  build(() => repo ? load(repo, year, status) : loadProfile(profile, year, status));
 });
 $("demo").addEventListener("click", () => build(async () => sample(Number($("year").value))));
 

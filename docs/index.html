@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shipped Wrapped: your repo's year as a video</title>
-<meta name="description" content="Paste a public GitHub repo and download its year as a short video or images.">
+<title>Shipped Wrapped: your GitHub year as a video</title>
+<meta name="description" content="Paste a GitHub profile or repo and download its year as a short video or images.">
 <link rel="canonical" href="https://shippedwrapped.site/">
-<meta property="og:title" content="Shipped Wrapped: your repo's year as a video">
-<meta property="og:description" content="Paste a public GitHub repo and download its year as a short video or images.">
+<meta property="og:title" content="Shipped Wrapped: your GitHub year as a video">
+<meta property="og:description" content="Paste a GitHub profile or repo and download its year as a short video or images.">
 <meta property="og:url" content="https://shippedwrapped.site/">
 <style>
   @font-face { font-family: WDisplay; src: url(fonts/display.ttf); }
@@ -34,10 +34,10 @@
 </head>
 <body>
 <main>
-  <h1>Your repo's year,<br><span>wrapped.</span></h1>
-  <p>Paste a public GitHub repository. Get a short video you can post.</p>
+  <h1>Your GitHub year,<br><span>wrapped.</span></h1>
+  <p>Paste your GitHub profile for all your public repos, or a single repo. Get a short video you can post.</p>
   <form id="form">
-    <input id="url" type="text" placeholder="https://github.com/owner/repo" aria-label="GitHub repository URL" autocomplete="off" required>
+    <input id="url" type="text" placeholder="https://github.com/you or /you/repo" aria-label="GitHub profile or repository URL" autocomplete="off" required>
     <select id="year" aria-label="Year"></select>
     <button type="submit">Wrap it</button>
     <button type="button" id="demo" class="quiet">See a sample</button>
@@ -52,7 +52,7 @@
   </section>
   <footer>
     Everything runs in your browser. Your browser asks GitHub for the public data, and nothing is uploaded anywhere else.<br>
-    Counts cover the default branch. For your whole account and your model usage, use the
+    Counts cover default branches of public repos. Profiles skip forks and bot commits. For private repos and model usage, use the
     <a href="https://github.com/sa1dasari/shipped-wrapped">Claude Code plugin</a>.
   </footer>
 </main>
