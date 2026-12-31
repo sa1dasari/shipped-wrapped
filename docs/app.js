@@ -1,4 +1,4 @@
-import { parseRepo, parseProfile, load, loadProfile, sample } from "./data.js";
+import { parseRepo, parseProfile, setToken, load, loadProfile, sample } from "./data.js";
 import { loadFonts, plan, duration, drawAt } from "./render.js";
 import { toMp4, toImages } from "./export.js";
 
@@ -33,8 +33,16 @@ function close() {
 }
 $("close").addEventListener("click", close);
 addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("result").hidden && !$("close").disabled) close();
+  if (event.key === "Escape" && !$("token-box").open && !$("result").hidden && !$("close").disabled) close();
 });
+
+function applyToken() {
+  setToken($("token").value);
+  $("token-open").textContent = $("token").value.trim() ? "GitHub token added. Change" : "Add a GitHub token (optional, faster)";
+}
+$("token-open").addEventListener("click", () => $("token-box").showModal());
+$("token-box").addEventListener("close", applyToken); // also covers Esc
+$("token-remove").addEventListener("click", () => { $("token").value = ""; $("token-box").close(); });
 
 function busy(on) {
   for (const el of document.querySelectorAll("button, input, select")) el.disabled = on;
